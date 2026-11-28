@@ -35,9 +35,13 @@ const live = snapshot.protocols.filter(
 );
 const liveNonCex = live.filter((p) => p.category !== 'CEX');
 
-/** radar-2 exactly: the new radar-3 switches forced off, so the baseline is v1's model. */
+/** radar-2 exactly: the new radar-3 switches forced off, so the baseline is v1's model.
+ *  growth and age are pinned here, not inherited from MODEL, so a later MODEL change
+ *  (radar-4 turns growth off and softens the age floor) cannot move the baseline. */
 const BASELINE: ModelConstants = {
   ...MODEL,
+  growth_weight: 0.8,
+  age_floor: 0.6,
   growth_damp_above: 60,
   growth_damp_power: 1,
   chain_mode: 'linear',
@@ -65,6 +69,8 @@ const VARIANTS: Variant[] = [
   { name: 'size 1.0 + prior 16', model: { ...BASELINE, size_decay_strength: 1, prior_strength: 16 } },
   { name: 'size 1.0 + prior 20', model: { ...BASELINE, size_decay_strength: 1, prior_strength: 20 } },
   { name: 'size 1.5 + prior 16', model: { ...BASELINE, size_decay_strength: 1.5, prior_strength: 16 } },
+  { name: 'radar-3', model: { ...BASELINE, size_decay_strength: 1 } },
+  { name: 'radar-4', model: MODEL },
 ];
 
 interface Metrics {

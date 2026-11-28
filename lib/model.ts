@@ -1,4 +1,4 @@
-// radar-3: scoring a snapshot of the protocol universe into a ranked board.
+// radar-4: scoring a snapshot of the protocol universe into a ranked board.
 //
 // The job, in one sentence: look at every protocol that has real locked value and
 // no token yet, and put a defensible dollar figure on what its token would be worth
@@ -7,20 +7,30 @@
 // either read straight from the snapshot or calibrated from the snapshot's own
 // live-token protocols, so the same code scores a different snapshot differently.
 //
-// radar-3 changes exactly one thing from radar-2, and only because the backtest
-// (lib/backtest.ts) measured it: the size effect. The snapshot's own live tokens show
-// log(mcap/TVL) falling with log(TVL) at a slope of about -0.29, so a protocol far
-// above its category's live median TVL now scores at a lower multiple, by that
-// measured slope, clamped so size can never halve or double a multiple on its own.
-// Leave-one-out over the snapshot's 118 clean live-token protocols: median absolute
-// log error 1.59 for radar-2, 1.45 for radar-3 (mean 1.82 to 1.75, within-2x 26% to
-// 28%). Everything else the backtest tried did not earn its place: a stronger prior
-// (4/12/16/20) is noise on its own and a coin flip in combination (51 protocols
-// better, 56 worse), the log-scale chain factor changes nothing, and growth damping
-// above +20% touches no live protocol at all, so the backtest cannot measure it and
-// it stays off. The age bell curve is unchanged: the snapshot carries no
-// token-launch dates for live protocols, so the launch-window peak cannot be
-// calibrated from it.
+// radar-4 changes two things from radar-3, and only because the backtest
+// (lib/backtest.ts) measured them over the snapshot's 118 clean live-token protocols:
+//
+//   growth off (growth_weight 0.8 -> 0). The seven-day TVL change is noise for
+//   predicting market cap: a one-week spike is usually a single deposit, not durable
+//   value. Growth off alone: median absolute log error 1.4107, -3.0% vs radar-3,
+//   59 protocols improved / 41 worsened. The slide haircut stays: a seven-day fall
+//   past -20% still takes the 8% discount, because a token launching into a slide
+//   is worth less than the same TVL rising.
+//
+//   age floor raised (age_floor 0.6 -> 0.7). The age penalty is uncalibrated -- the
+//   snapshot carries no token-launch dates for live protocols, so the launch-window
+//   peak cannot be calibrated from it -- and the backtest says the penalty as set
+//   was too harsh. Age floor 0.7 alone: median 1.4105, -3.0% vs radar-3, 55/32.
+//
+// Combined, leave-one-out over the snapshot's 118 clean live-token protocols
+// (measured by this run, 2026-11-28): median absolute log error 1.3736, down from
+// radar-3's 1.4539 (-5.5%) and the radar-2 baseline's 1.5942 (-13.8%); mean 1.7050
+// (-2.4% vs 1.7465); bias -0.2661 (vs -0.4314); 70 improved / 47 worsened, mean
+// delta -0.0415 +/- 0.0166. Within-2x eases to 25.4% (from 28.0%): the median
+// improves because the middle of the distribution tightens, even though a few
+// tail protocols move the other way. Everything else stays: size decay 1.0
+// (the measured slope from radar-3), prior 8, chain linear 0.015, all other
+// constants unchanged.
 //
 // How the figure is built, for one protocol:
 //
@@ -31,15 +41,21 @@
 //                       prior worth eight protocols, so a category priced by a single
 //                       live token borrows the market average instead of letting one
 //                       token set the price. Clamp the result to [0.08, 0.60].
-//   growth factor       recent momentum. The seven-day TVL change, clipped to
-//                       [-40%, +60%], counted at 80% strength, so a hot week lifts the
-//                       figure and a cold week drags it, but neither dominates. A
-//                       seven-day fall past -20% takes a further 8% haircut: a token
-//                       launching into a slide is worth less than the same TVL rising.
+//   growth factor       recent momentum, switched off. The seven-day TVL change is
+//                       not counted at all (growth_weight 0): a hot week is usually a
+//                       single deposit, not durable value, and the backtest measured
+//                       that counting it only adds error. The one exception is the
+//                       slide haircut: a seven-day fall past -20% still takes a
+//                       further 8% haircut, because a token launching into a slide is
+//                       worth less than the same TVL rising.
 //   age factor          where the protocol sits in its token-less life. A bell curve
-//                       peaking near 600 days: too young and it has not shown it can
-//                       last; far older and the long silence says a launch is not
-//                       coming soon. Protocols with no listing date score 0.85.
+//                       peaking near 600 days, floored at 0.7: too young and it has not
+//                       shown it can last; far older and the long silence says a launch
+//                       is not coming soon. Protocols with no listing date score 0.85.
+//                       The floor is deliberately soft: the snapshot carries no
+//                       token-launch dates, so the launch-window peak cannot be
+//                       calibrated from it, and the backtest says a harder penalty
+//                       only adds error.
 //   chain factor        reach. Each chain the protocol runs on adds 1.5%, up to twelve
 //                       chains: a protocol live in many places has more doors to launch
 //                       through than one confined to a single chain.
@@ -118,14 +134,14 @@ export const MODEL: ModelConstants = {
   ratio_floor: 0.001,
   multiple_floor: 0.08,
   multiple_cap: 0.6,
-  growth_weight: 0.8,
+  growth_weight: 0,
   growth_floor: -40,
   growth_cap: 60,
   growth_damp_above: 60,
   growth_damp_power: 1,
   distress_threshold: -20,
   distress_discount: 0.92,
-  age_floor: 0.6,
+  age_floor: 0.7,
   age_range: 0.4,
   age_peak_days: 600,
   age_spread_days: 650,
@@ -140,7 +156,7 @@ export const MODEL: ModelConstants = {
 };
 
 /** The version tag the dashboard prints next to the model name. */
-export const MODEL_VERSION = 'radar-3';
+export const MODEL_VERSION = 'radar-4';
 
 /** How many sub-floor pre-token protocols the early radar may add, by TVL. */
 export const EARLY_ROWS = 160;
@@ -370,7 +386,7 @@ export function categoryMultiple(category: string | null, calibration: Calibrati
   return Math.min(model.multiple_cap, Math.max(model.multiple_floor, calibration.overall_median_ratio));
 }
 
-/** The momentum factor: clipped seven-day change at partial strength, plus the slide haircut. */
+/** The momentum factor: neutral at weight 0, plus the slide haircut when the week fell hard. */
 function growthFactor(change7d: number | null, model: ModelConstants): { pct: number; factor: number } {
   const raw = numOr(change7d, 0);
   const pct = Math.min(model.growth_cap, Math.max(model.growth_floor, raw));

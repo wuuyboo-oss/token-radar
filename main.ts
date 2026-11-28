@@ -2,7 +2,7 @@
 //
 // It reads the sealed snapshot -- /input/snapshot.json in the grader's container, or
 // --input <snapshot.json|directory> anywhere else -- scores every pre-token protocol
-// with the radar-2 model in lib/model.ts, and writes the ranked board to
+// with the radar-4 model in lib/model.ts, and writes the ranked board to
 // /output/board.json plus the dashboard's dataset beside the page. The dashboard and
 // the screenshots ride along into /output, and the dossier is written last from the
 // finished /output, because the scorer rebuilds it there and compares the bytes.
@@ -48,7 +48,7 @@ const out = flag('output', process.env.MAKEFUN_OUTPUT_DIR ?? '/output');
 
 const snapshot = parseSnapshot(readFileSync(inputFile, 'utf8'));
 const { board, radar } = buildRadar(snapshot);
-// radar-2 prices its multiple from the snapshot's own live tokens, so the run log prints
+// radar-4 prices its multiple from the snapshot's own live tokens, so the run log prints
 // the calibration: the same numbers the dashboard's model panel shows.
 const calibration = calibrate(snapshot);
 const top3 = board
